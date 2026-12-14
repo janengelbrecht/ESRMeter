@@ -1,8 +1,11 @@
 # Arduino Uno / AVR Puls-ESR Meter (Bob Parker Klon - Revision 3.0)
 
-Et komplet open-source maaleinstrument til hurtig og paalidelig **in-circuit** fejlfinding af elektrolytkondensatorer, baseret paa en **Arduino Uno R3 (ATmega328P @ 16 MHz)** og et **100 % hulmonteret (THT / DIL) Arduino Uno Shield**.
+Et komplet open-source måleinstrument til hurtig og pålidelig **in-circuit** fejlfinding af elektrolytkondensatorer, 
+baseret paa en **Arduino Uno R3 (ATmega328P @ 16 MHz)** og et **100 % hulmonteret (THT / DIL) Arduino Uno Shield**.
 
-Instrumentet maaler kondensatorens aekvivalente seriemodstand (**ESR**) ved hjaelp af praecise **3,50 us stroempulser (~50 mA)** genereret via inline AVR assembler (`56 x NOP`), kombineret med aktiv MOSFET-afladning, rail-to-rail analog forstaerkning, peak-detektor, 3-trins digital signalbehandling (DSP), 0,96" I2C OLED-display, akustisk feedback og permanent EEPROM-kalibrering.
+Instrumentet maaler kondensatorens aekvivalente seriemodstand (**ESR**) ved hjaelp af praecise **3,50 us stroempulser (~50 mA)** 
+genereret via inline AVR assembler (`56 x NOP`), kombineret med aktiv MOSFET-afladning, rail-to-rail analog forstaerkning, peak-detektor, 
+3-trins digital signalbehandling (DSP), 0,96" I2C OLED-display, akustisk feedback og permanent EEPROM-kalibrering.
 
 # ESR i kondensatorer: Teori, målemetoder og pulsmåling i praksis
 

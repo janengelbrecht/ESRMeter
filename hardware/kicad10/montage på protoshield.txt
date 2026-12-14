@@ -1,0 +1,113 @@
+====================================================================================================
+  INTRODUKTION TIL MONTAGE PAA ARDUINO UNO PROTO-SHIELD (REV. 3.0)
+====================================================================================================
+
+Denne vejledning beskriver den praktiske opbygning af Puls-ESR meteret (SPEC-ESR-AVR-001) paa et
+standard Arduino Uno Proto-Shield med 100 % hulmonterede komponenter (THT/DIL).
+
+Formaalet med proto-shield-udgaven er at give et hurtigt, fuldt funktionsdygtigt og mekanisk
+robust vaerktoej direkte oven paa en Arduino Uno R3 uden brug af loese breadboard-ledninger, som
+ellers tilfoejer uoensket seriemodstand og selvinduktion paa de ultrakorte 3,50 us maale-pulser.
+
+Foer du varmer loddekolben op:
+1. Placer alle hovedblokke toert paa proto-shieldet foerst:
+   - Indgangsbeskyttelse (D1/D2, F1 PTC) og probeterminal (J_DUT1) samlet i den ene ende.
+   - 8-bens DIP-sokkel til MCP6002 (U1) midt paa kortet med lokal 100 nF afkobling (C_dec).
+   - Pulsgenerator (Q1, R3, D4) og aktiv afladning (Q2, R7, R8) med kort vej til Node_Beskyttelse.
+   - OLED-header, trykknap SW1, buzzer BZ1 og 9 V batteri-tilslutning med SW2.
+2. Kontroller benraekkefoelgen paa dit 0,96" I2C OLED-modul (VCC/GND eller GND/VCC), foer du
+   lodder 4-pin headeren fast, og soerg for at USB-kablets +5 V-leder er isoleret/afbrudt under
+   programmering og test.
+3. Monter altid DIP-sokler foerst, og saet foerst MCP6002-chippen i til allersidst, naar alle
+   forbindelser er gennemgangstestet med multimeter.
+====================================================================================================
+  DE 3 VIGTIGSTE LAYOUT-GREB PAA PROTO-SHIELDET
+====================================================================================================
+
+* Korteste mulige hoejstroems- og testsloejfe
+  Placer D1/D2 (1N5408), F1 (PTC) og skrueklemmen J_DUT1 (Probe (+) / Probe (-)) helt klods op ad
+  hinanden i den ene ende af proto-shieldet. Brug kraftige fortinnede kobbertraade (f.eks.
+  afklippede komponentben fra 1N5408 eller R7) mellem dem. Hver ekstra centimeter tynd ledning
+  mellem Node_Beskyttelse, J_DUT1 og GND tilfoejer seriemodstand og selvinduktion paa en 3,50 us
+  puls.
+
+* Separat analog stelforbindelse til U1 og C1
+  Foer GND fra ben 4 paa MCP6002 (U1), R4 (1,00 kOhm) og Sample & Hold-kondensatoren C1
+  (10 nF C0G) sammen i et lokalt stjernepunkt ved IC-soklen, foer det kobles til Arduino GND. Saa
+  undgaar du, at 50 mA-pulsstroemmen eller afladningsstroemmen fra Q2 loefter stelpotentialet
+  under op-ampen under maalingen.
+
+* Lokal afkobling helt inde ved soklen
+  Lod C_dec (100 nF keramisk) direkte paa tvaers mellem ben 8 (+5V) og ben 4 (GND) under eller
+  lige ved 8-bens soklen til MCP6002 (benlaengde under 5 mm). Husk at forbinde ubrugte U1B
+  (ben 5 til GND, ben 6 og 7 sammen), saa den ikke staar og oscillerer.
+
+====================================================================================================
+  PRAKTISK BYGGE- OG TESTRAEKKefOELGE TIL SANITY CHECK
+====================================================================================================
+
+1. Forbered USB-isolation og stroemforsyning [5 min]
+   Isoler +5 V-benet (ben 1) i et USB-A-kabel med et smalt stykke Kapton-/isoleringstape (eller
+   klip den roede ledning i et dedikeret datakabel). Monter SW2 mellem 9 V batteriets + og
+   Arduino VIN samt spaendingsdeleren R10/R11 (10,0 kOhm / 10,0 kOhm) til A1.
+   -> Verification: Taend SW2 med et nyt 9 V batteri og maal ca. 4,50 V paa A1 med multimeter
+      samt uendelig modstand mellem USB-A ben 1 og Arduino +5V.
+
+2. Monter hoejenergi-beskyttelse, pulsgenerator og afladning [20 min]
+   Lod beskyttelsesdioderne D1/D2 (1N5408), PTC-sikringen (F1) og J_DUT1 taet sammen. Tilfoej
+   derefter Q1 (BC557B, vendt rigtigt: 1=C, 2=B, 3=E), R1/R2 (1,00 kOhm), R3 (82,0 Ohm) og D4
+   (1N4007, katode mod Node_Beskyttelse). Monter desuden afladnings-MOSFET Q2 (2N7000: 1=S, 2=G,
+   3=D), R8 (10,0 kOhm) og haevet montering (3-5 mm) af effektmodstanden R7 (100 Ohm / 1 W).
+   -> Verification: Tilslut en 10 Ohm modstand mellem Probe (+) og Probe (-) og verificer med
+      oscilloskop en rektangulaer puls paa ca. 450-500 mV i 3,50 us efterfulgt af 0 V afladning.
+
+3. Monter analog frontend, S&H og brugergrænseflade [25 min]
+   Lod 8-bens DIP-soklen til MCP6002 (saet foerst selve chippen i til sidst), C_dec (100 nF),
+   R9 (1,00 kOhm), forstaerkningsmodstandene R4 (1,00 kOhm) og R5 (20,0 kOhm), peak-detektoren
+   D3 (1N4148, katode mod Node_SH/A0), C1 (10 nF C0G) og R6 (1,00 kOhm til D3). Afslut med
+   4-polet OLED-header (VCC, GND, SDA->A4, SCL->A5 -- tjek modul-pinout foer tilslutning),
+   trykknap SW1 (D4 til GND) og piezo-buzzer BZ1 (D5 til GND).
+   -> Verification: Saet MCP6002 i soklen, upload pulse_esr_meter.ino, lad den varme op i
+      2 minutter, kortslut proberne og tryk kort paa SW1 (Zero). Displayet skal falde stabilt
+      til ro paa 0.00 R med en 2800 Hz tone, og en 4,70 Ohm (1 %) metalfilmmodstand skal efter
+      langt tryk (>= 2,5 s) paa SW1 udlaeses som 4.70 R.
+====================================================================================================
+================================================================================
+      ARDUINO UNO PROTO-SHIELD - KOMPONENTPLACERING (SET OPPEFRA)
+================================================================================
+  [+5V]  [GND]   A    B    C    D    E  |  F    G    H    I    J   [+5V]  [GND]
+--------------------------------------------------------------------------------
+Række 01: [OLED 4-pin Header: VCC | GND | SDA(->A4) | SCL(->A5)]
+Række 02:  o      o    .    .    .    .  |  .    .    .    .    .    o      o
+--------------------------------------------------------------------------------
+Række 03:  o      o   [R1:1k]--->[B]     |                          o      o
+Række 04:  o      o   [R2:1k]--->[B] Q1  | (Q1 = BC557B PNP: E=5V, B=R1/R2, C=R3)
+Række 05:  o      o    .    .    [C]---->|--[R3: 82R]--->[D4 Anode] o      o
+Række 06:  o      o    .    .    .    .  |  .    .    [D4 Katode]-->[NODE_PROT]
+--------------------------------------------------------------------------------
+Række 07:  o      o    .    .   [U1-1]---|-[R5:20k]-+  [D3 Anode]   o      o
+Række 08:  o      o    .   [GND]-[U1-2]--+          |  [D3 Katode]-->[NODE_SH]
+Række 09:  o      o   [NODE_PROT]-[R9:1k]-[U1-3]    |  [C1: 10nF]--->[GND]
+Række 10:  o      o   [GND]------[U1-4]  |  [U1-8]--+->[+5V] + [C_dec: 100nF]
+          (U1 = MCP6002 i 8-bens sokkel på Række 07-10, Kolonne E & F)
+--------------------------------------------------------------------------------
+Række 11:  o      o    .    .    .    .  |  [NODE_SH]-->[R6: 1k]---->[Pin D3]
+Række 12:  o      o    .    .    .    .  |  [NODE_SH]--------------->[Pin A0]
+--------------------------------------------------------------------------------
+Række 13:  o      o   [NODE_PROT]--[R7: 100R 1W]--->[Q2 Drain]      o      o
+Række 14:  o      o    .    .    .   [Pin D6]------>[Q2 Gate] + [R8: 10k->GND]
+Række 15:  o      o    .    .    .   [GND]--------->[Q2 Source]     o      o
+          (Q2 = 2N7000 N-MOSFET på Række 13-15)
+--------------------------------------------------------------------------------
+Række 16:  o      o   [NODE_PROT]--[D1: 1N5408 Katode]   [D1 Anode]-->[GND]
+Række 17:  o      o   [NODE_PROT]--[D2: 1N5408 Anode]    [D2 Katode]->[GND]
+Række 18:  o      o   [NODE_PROT]--[PTC Sikring]-------->[PROBE (+)]
+Række 19:  o      o   [GND]----------------------------->[PROBE (-)]
+--------------------------------------------------------------------------------
+Række 20:  o      o   [SW1 Zero-knap: Ben 1->Pin D4 | Ben 2->GND]
+Række 21:  o      o   [BZ1 Buzzer:    (+) ->Pin D5 | (-)  ->GND]
+Række 22:  o      o   [VIN]---[R10: 10k]--->[Pin A1]---[R11: 10k]--->[GND]
+================================================================================
+Note:
+- 400V Protoboard: D1/D2 = 1N5408, PTC = TRF600-150
+- 100V PCB:        D1/D2 = 1N4005, PTC = RXEF005/MF-R050

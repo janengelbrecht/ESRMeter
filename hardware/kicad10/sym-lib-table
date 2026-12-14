@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "ESR_Shield") (type "KiCad") (uri "${KIPRJMOD}/ESR_Shield.kicad_sym") (options "") (descr "Projektsymboler for Pulse ESR Meter"))
+)

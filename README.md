@@ -387,24 +387,24 @@ Mappen `hardware/kicad10/` indeholder et komplet, synkroniseret KiCad 10 projekt
     +-----------------------------------------------------------------------------+
 
 ### 7.2 Detaljeret Beskrivelse af Softwaremodulerne
-* **Deterministisk pulsgenerering (`singlePulseMeasure`):** Almindelige Arduino-funktioner som `digitalWrite()` og `delayMicroseconds()` har for stor overhead og interrupt-jitter til korte pulser. Derfor manipuleres portregisteret `PORTD` direkte med globale interrupts slaaet fra (`noInterrupts()`), mens praecis **56 inline assembler `NOP`-instruktioner** skaber en eksakt forsinkelse paa `56 x 62,5 ns = 3,50 us` ved `16,000 MHz`.
+* **Deterministisk pulsgenerering (`singlePulseMeasure`):** Almindelige Arduino-funktioner som `digitalWrite()` og `delayMicroseconds()` har for stor overhead og interrupt-jitter til korte pulser. Derfor manipuleres portregisteret `PORTD` direkte med globale interrupts slået fra (`noInterrupts()`), mens praecis **56 inline assembler `NOP`-instruktioner** skaber en eksakt forsinkelse paa `56 x 62,5 ns = 3,50 us` ved `16,000 MHz`.
 * **3-trins digital signalbehandling (`measureFilteredAdc` & `loop`):**
-  1. *Trimmed Mean:* Sorterer 32 pulsmaalinger med Insertion Sort og kasserer de 8 laveste og 8 hoejeste maalinger for at undertrykke pludselige stoejspidser.
-  2. *Eksponentielt glidende gennemsnit (EMA):* Udglatter udlaesningen med `alpha = 0,35`, men omgaar filteret ved spring over `2,0 Ohm`, saa visningen reagerer oejeblikkeligt ved kontakt med en komponent.
+  1. *Trimmed Mean:* Sorterer 32 pulsmålinger med Insertion Sort og kasserer de 8 laveste og 8 hoejeste maalinger for at undertrykke pludselige støjspidser.
+  2. *Eksponentielt glidende gennemsnit (EMA):* Udglatter udlæsningen med `alpha = 0,35`, men omgaar filteret ved spring over `2,0 Ohm`, saa visningen reagerer oejeblikkeligt ved kontakt med en komponent.
   3. *Nulpunkts-doedbaand:* Laaser vaerdier under `0,015 Ohm` til `0.00 R`, saa skaermen staar helt stille ved kortsluttede prober.
-* **Digital Tvilling (`simulator/digital_tvilling_esr.py`):** En komplet Python/PySide6-applikation, der simulerer hele analogkaeden (inkl. opladningseffekten paa smaa kondensatorer `< 10 uF`, PTC-offset, ADC-stoej og batterifald) samt koerer en 1:1 port af firmwarens DSP-, EEPROM- og OLED-logik med live oscilloskopvisning.
+* **Digital Tvilling (`simulator/digital_tvilling_esr.py`):** En komplet Python/PySide6-applikation, der simulerer hele analogkaeden (inkl. opladningseffekten paa små kondensatorer `< 10 uF`, PTC-offset, ADC-støj og batterifald) samt kører en 1:1 port af firmwarens DSP-, EEPROM- og OLED-logik med live oscilloskopvisning.
 
 ---
 
 ## 8. Opbygning, USB-Modifikation og Kalibrering
 
 ### 8.1 USB-Modifikation (Galvanisk Isolation)
-For at undgaa jordsloejfer gennem PC'ens stroemforsyning ved maaling paa nettilsluttede apparater - samt sikre en stoejfri 5,0 V ADC-reference fra Arduinoens interne regulator - skal **+5 V-lederen (ben 1 / roed ledning)** i USB-kablet isoleres med et smalt stykke Kapton- eller isoleringstape inde i USB-A stikket (eller afbrydes i et dedikeret data-kabel). Taend altid instrumentet paa `SW2` (9 V batteri), foer du tilslutter det modificerede USB-kabel til PC'en.
+For at undgaa jordsløjfer gennem PC'ens stroemforsyning ved maaling paa nettilsluttede apparater - samt sikre en støjfri 5,0 V ADC-reference fra Arduinoens interne regulator - skal **+5 V-lederen (ben 1 / roed ledning)** i USB-kablet isoleres med et smalt stykke Kapton- eller isoleringstape inde i USB-A stikket (eller afbrydes i et dedikeret data-kabel). Taend altid instrumentet paa `SW2` (9 V batteri), foer du tilslutter det modificerede USB-kabel til PC'en.
 
 ### 8.2 Kalibreringsprocedure (2 Trin)
 1. **Opvarmning:** Taend enheden paa `SW2`, og vent 1-2 minutter, saa PTC-sikringen og halvlederne stabiliserer sig.
 2. **Nulpunkts-kalibrering (Zero):** Kortslut maaleproberne helt taet, og giv et **kort tryk (`< 2,5 s`)** paa `SW1`. Displayet viser `NULSTIL...`, opdaterer `Z:`-vaerdien (typisk 150-250 ADC-trin) og viser derefter `0.00 R`.
-3. **Skalerings-kalibrering (EEPROM):** Hold `SW1` inde i **ca. 3 sekunder**, til skaermen skriver `SLIP KNAPPEN FOR KALIBRERING...`, og slip knappen. Tilslut en kendt **4,70 Ohm (+/- 1 %) metalfilm-modstand** mellem proberne (brug *ikke* traadviklede effektmodstande pga. selvinduktion), og giv et kort tryk paa `SW1` for at gemme skaleringsfaktoren permanent i EEPROM.
+3. **Skalerings-kalibrering (EEPROM):** Hold `SW1` inde i **ca. 3 sekunder**, til skærmen skriver `SLIP KNAPPEN FOR KALIBRERING...`, og slip knappen. Tilslut en kendt **4,70 Ohm (+/- 1 %) metalfilm-modstand** mellem proberne (brug *ikke* traadviklede effektmodstande pga. selvinduktion), og giv et kort tryk paa `SW1` for at gemme skaleringsfaktoren permanent i EEPROM.
 
 ---
 

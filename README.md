@@ -1,5 +1,79 @@
 # Arduino Uno / AVR Puls-ESR Meter (Bob Parker Klon - Revision 3.0)
+# Design and Analysis of a Deterministic 3.50 us Time-Domain Pulse-ESR Meter on ATmega328P (SPEC-ESR-AVR-001, Rev. 3.0)
 
+**Repository & Design Files:** https://github.com/janengelbrecht/ESRMeter
+
+## Abstract
+Measuring the Equivalent Series Resistance (ESR) of electrolytic capacitors in-circuit requires isolating a small resistive voltage drop without exceeding semiconductor junction forward thresholds or allowing capacitive charging to corrupt the reading. While many microcontroller-based DIY ESR meters attempt to sample raw millivolt signals directly during long software-timed pulses, such approaches typically suffer from analog noise-floor limitations, interrupt jitter, and capacitive voltage ramp errors. This article presents the physical theory, analog front-end architecture, cycle-exact AVR assembly timing, and multi-stage digital signal processing (DSP) of an open-source, through-hole Arduino Uno R3 shield (SPEC-ESR-AVR-001, Revision 3.0) inspired by the classic Bob Parker pulse topology, alongside an explicit analysis of its physical operating boundaries.
+
+---
+
+## 1. Physical Measurement Principle: Time-Domain Pulse Excitation
+
+A real electrolytic capacitor can be modeled to first order as an ideal capacitance `C` in series with an Equivalent Series Resistance (`ESR`) and a small parasitic Equivalent Series Inductance (`ESL`). Traditional bench LCR meters determine `ESR` in the frequency domain by applying a continuous sinusoidal excitation (typically at `100 kHz`) and separating complex impedance `Z = R + j*X` via synchronous quadrature demodulation.
+
+This instrument instead operates in the time domain by injecting a brief, constant-amplitude current pulse `I_pulse ~ 50 mA` into the Device Under Test (DUT) for an exact duration `dt = 3.50 us`. Assuming an initial capacitor voltage `V_C(0) = 0 V` and negligible inductive voltage drop once switching transients settle within the first few hundred nanoseconds, the instantaneous terminal voltage across the DUT at `t = dt` is governed by:
+
+    V_DUT(dt) = I_pulse * ESR + (I_pulse * dt) / C
+
+The second term, `dV_C = (I_pulse * dt) / C`, represents an apparent resistance error `dR_C = dt / C` caused by charge accumulation during the measurement window:
+
+* **Large and Medium Electrolytics (`C >= 100 uF`):** For a `100 uF` capacitor pulsed at `50 mA` for `3.50 us`, `dV_C = (0.050 A * 3.50e-6 s) / 100e-6 F = 1.75 mV`, corresponding to an apparent `ESR` offset of only `0.035 Ohm`. For `470 uF` to `4700 uF` bulk capacitors, `dR_C` drops below `0.007 Ohm`, making the measurement virtually purely resistive.
+* **In-Circuit Semiconductor Isolation:** Across a healthy or moderately degraded capacitor (`ESR` between `0 Ohm` and `3 Ohm`), the terminal probe voltage remains below approximately `150 mV`. Because silicon PN junctions require roughly `600-700 mV` and Schottky barrier diodes require roughly `250-350 mV` to conduct appreciably, surrounding semiconductors on a populated PCB generally remain in their non-conducting state during the pulse, enabling in-circuit troubleshooting without desoldering.
+
+---
+
+## 2. Analog Front-End, Protection, and Active Discharge Architecture
+
+To achieve repeatability, high-voltage survivability, and single-supply rail-to-rail linearity on a `5.0 V` microcontroller platform, the analog hardware is partitioned into five coupled stages:
+
+* **High-Side Current Pulse Generator (`Q1`, `R1`, `R2`, `R3`, `D4`):**
+  Digital pin `D2` (`PD2`) drives the base of a PNP bipolar transistor (`Q1`, BC557B) via a `1.00 kOhm` current-limiting resistor (`R2`), while a `1.00 kOhm` pull-up (`R1`) to `+5 V` ensures rapid carrier sweep-out and turn-off when `PD2` returns `HIGH`. When `PD2` is pulled `LOW`, `Q1` saturates and sources current from the `+5.0 V` rail through an `82.0 Ohm` precision metal-film resistor (`R3`) and a `1 A / 1000 V` reverse-blocking diode (`D4`, 1N4007) into `Node_Beskyttelse`. Accounting for `V_CE(sat) ~ 0.2 V` and `V_F(D4) ~ 0.7 V`, the short-circuit pulse current is nominally `(5.0 V - 0.2 V - 0.7 V) / 82 Ohm ~ 50 mA`, while `D4` blocks charged capacitors from back-feeding into the `+5 V` logic rail.
+* **High-Energy Input Clamping and Overcurrent Protection (`D1`, `D2`, `F1`):**
+  Between `Node_Beskyttelse` and `GND`, two antiparallel `3 A / 1000 V` rectifier diodes (`D1`, `D2`, 1N5408) clamp positive and negative voltage transients to roughly `+/- 0.7-1.0 V`. A resettable polymeric PTC fuse (`F1`, Littelfuse TRF600-150, `600 V` interrupt rating, `150 mA` hold current, `6-10 Ohm` cold resistance) sits in series with `Probe (+)` to limit sustained fault current if the probes touch a live supply or a charged high-voltage capacitor (up to `400 V` on the heavy-duty protoboard/shield configuration).
+* **Active Pre-Pulse DUT Discharge (`Q2`, `R7`, `R8`):**
+  Because `V_DUT(dt)` assumes `V_C(0) = 0 V`, any residual charge on the capacitor would directly add to the measured peak voltage. Prior to every measurement pulse, `PD6` (`D6`) drives the gate of an N-channel enhancement MOSFET (`Q2`, 2N7000, stabilized by a `10.0 kOhm` gate pull-down `R8`) `HIGH` for `1000 us`, shunting `Node_Beskyttelse` to `GND` through a `100 Ohm / 1.0 W` power resistor (`R7`).
+* **21x Rail-to-Rail Non-Inverting Amplification (`R9`, `U1A`, `R4`, `R5`):**
+  A `5.0 mV` drop across a `0.10 Ohm` capacitor corresponds to roughly `1 LSB` on a `5.0 V` 10-bit ADC (`~ 4.88 mV/count`). The voltage at `Node_Beskyttelse` is therefore buffered through a `1.00 kOhm` ESD/transient input resistor (`R9`) into a dual CMOS rail-to-rail op-amp (`U1A`, MCP6002-I/P, locally decoupled with `100 nF` `C_dec`; unused half `U1B` wired as a unity-gain follower with `+IN B` grounded). With `R5 = 20.0 kOhm` and `R4 = 1.00 kOhm` (1% metal film), the closed-loop voltage gain is `A_v = 1 + (20000 / 1000) = 21.0`, lifting a `0.10 Ohm` signal to `~ 105 mV` (`~ 21.5 ADC counts`) and avoiding the lower-rail dead zone of older bipolar op-amps such as the LM358.
+* **Analog Peak Detector / Sample & Hold (`D3`, `C1`, `R6`):**
+  The ATmega328P successive-approximation (SAR) ADC requires `~ 104 us` per conversion at the standard `125 kHz` ADC clock -- nearly 30 times longer than the `3.50 us` excitation pulse. Rather than stretching the pulse to accommodate `analogRead()`, the op-amp output charges a low-loss `10 nF` C0G/NP0 capacitor (`C1`) through a high-speed switching diode (`D3`, 1N4148, `t_rr <= 4 ns`). When the `3.50 us` pulse terminates, `D3` reverse-biases and holds the peak voltage at `Node_SH` (`A0`) while the ADC digitizes it. Afterward, `PD3` (`D3`) switches from high-impedance `INPUT` to `OUTPUT LOW` to discharge `C1` through `R6` (`1.00 kOhm`).
+
+---
+
+## 3. Deterministic Firmware Timing and 3-Stage DSP
+
+Standard Arduino abstractions introduce substantial timing uncertainty for sub-`10 us` pulse work: `digitalWrite()` consumes `~ 3.5-5.0 us` per call, `delayMicroseconds()` exhibits loop-entry jitter, and Timer0's `millis()` interrupt service routine can stretch an active pulse by `4-7 us`.
+
+The firmware (`pulse_esr_meter.ino`) avoids these timing errors through bare-metal register control:
+
+* **Glitch-Free Initialization:** During `setup()`, `PORTD` bits are written (`PD2 = HIGH`, `PD3 = LOW`, `PD6 = LOW`) before setting the corresponding `DDRD` data-direction bits to `OUTPUT`, preventing a spurious turn-on glitch on `Q1` during MCU reset.
+* **Cycle-Exact Pulse Execution:** For each individual sample, the firmware asserts `PD6 = HIGH` and `PD3 = OUTPUT LOW` for `1000 us` (simultaneous DUT and S&H discharge), releases both (`PD6 = LOW`, `PD3 = INPUT` with pull-up disabled) for a `10 us` MOSFET turn-off settling window, disables global interrupts (`noInterrupts()`), pulls `PD2 LOW` via single-cycle port manipulation, executes 56 unrolled inline assembler `NOP` instructions (`56 * 62.5 ns = 3.50 us` at `16.000 MHz`), returns `PD2 HIGH`, re-enables interrupts (`interrupts()`), and reads `A0`.
+* **Three-Stage Digital Signal Processing:**
+  * **Stage 1 -- Trimmed Mean Outlier Rejection:** The firmware acquires a block of pulses (`N = 32` in normal run mode, `N = 64` during calibration, `N = 24` in live calibration preview), sorts the array in-place via Insertion Sort in static SRAM, discards the lowest 25% and highest 25% of samples to reject contact bounce and EMI spikes, and computes the floating-point mean of the central 50%.
+  * **Stage 2 -- Offset Subtraction and Linear Scaling:** Because `Node_Beskyttelse` sits upstream of the PTC fuse (`F1`) and test leads, their combined resistance (typically `6-10 Ohm` cold for the TRF600-150 plus lead resistance) appears as a systematic pedestal (`zeroOffset`, typically `130-350 ADC counts`). Subtracting `zeroOffset` (clamped at `0.0`) and multiplying by `ohmsPerStep` yields `instantEsr`.
+  * **Stage 3 -- Adaptive EMA and Zero Deadband:** An Exponential Moving Average (`alpha = 0.35`) stabilizes the display while automatically bypassing filter history whenever `rawAdc > 950` (open circuit), on the first reading after boot/zeroing, or when `abs(instantEsr - filteredEsr) > 2.0 Ohm` (immediate response upon probing a component). Readings below `0.015 Ohm` are locked to `0.00 R` to prevent display flicker.
+* **Galvanic Isolation and Two-Point Calibration:** Powered by a `9 V` battery through `SW2` into `VIN` (monitored via a 1:2 `10.0 kOhm` divider on `A1`, warning below `6.8 V` before NCP1117 dropout) with the USB `+5 V` line isolated, the instrument avoids ground loops on mains-referenced equipment. A single tactile button (`SW1`) provides short-press Zeroing (`< 2.5 s`) and long-press slope calibration (`>= 2.5 s`) against a `4.70 Ohm` (1%) reference resistor stored in EEPROM (`0x42` magic byte at address `0`, float factor at address `4`).
+
+---
+
+## 4. Physical Limitations and Operating Boundaries
+
+Understanding what a `3.50 us` pulse-ESR meter cannot do is essential for interpreting its readings accurately:
+
+* **Lower Capacitance Boundary (`C < 10-22 uF`):**
+  Because `dR_C = dt / C`, small capacitors accumulate non-negligible charge during the `3.50 us` pulse. A `10 uF` capacitor adds roughly `+0.35 Ohm` to the displayed value, a `1 uF` capacitor adds roughly `+3.5 Ohm`, and film or ceramic capacitors in the nanofarad range will drive the reading into `AABEN / OL` (`> 40 Ohm`). This is a fundamental physical property of fixed-width pulse excitation rather than a circuit defect.
+* **No Capacitance or Inductive Reactance Separation (`C` and `ESL`):**
+  Unlike a dual-parameter vector LCR bridge, this instrument measures scalar peak voltage across a single pulse width. It cannot measure capacitance in Farads, cannot detect an open-circuit failure mode if a parallel path exhibits low resistance, and cannot separate pure ohmic `ESR` from severe Equivalent Series Inductance (`ESL`) in high-inductance wound components.
+* **PTC Thermal Drift and Dynamic Range Trade-Off:**
+  The `600 V` telecom PTC (`TRF600-150`) contributes `6-10 Ohm` of series resistance in the measurement loop. While mathematically compensated by `zeroOffset`, PTC resistance has a positive temperature coefficient; allowing a 2-minute thermal stabilization period after power-on and re-zeroing (`SW1` short press) after ambient temperature changes is recommended for sub-`0.05 Ohm` accuracy. Furthermore, the `21x` front-end gain and 10-bit ADC constrain the upper measurement range to roughly `40 Ohm` (`rawAdc > 950`), which is well suited for electrolytic capacitor diagnostics (`0.01-30 Ohm`) but unsuitable for high-resistance measurements.
+* **In-Circuit Parallel Impedance:**
+  While the `< 150 mV` probe voltage keeps silicon and Schottky diodes off, low-value parallel resistors (`< 40 Ohm`), transformer windings, or multiple electrolytic capacitors wired in parallel on the same power rail will naturally appear in parallel with the DUT and lower the measured `ESR`.
+
+---
+
+## 5. Conclusion
+
+By pairing a `21x` rail-to-rail analog front-end, fast diode-capacitor peak capture, `600 V` PTC / `3 A` diode protection, and `1.0 ms` active MOSFET pre-discharge with cycle-exact `3.50 us` AVR assembly timing and Trimmed-Mean/EMA DSP, the ATmega328P achieves fast, repeatable, and well-protected in-circuit `ESR` measurements from `0.00 Ohm` to `~ 40 Ohm` using standard through-hole components.
 Et komplet open-source måleinstrument til hurtig og pålidelig **in-circuit** fejlfinding af elektrolytkondensatorer, 
 baseret paa en **Arduino Uno R3 (ATmega328P @ 16 MHz)** og et **100 % hulmonteret (THT / DIL) Arduino Uno Shield**.
 

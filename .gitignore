@@ -1,0 +1,26 @@
+# KiCad midlertidige filer og backups
+*-backups/
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*.lck
+*.bak
+*_autosave-*
+fp-info-cache
+
+# Arduino IDE build-filer
+build/
+*.hex
+*.elf
+*.bin
+
+# Python cache og virtuelle miljøer
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+esr_eeprom_sim.json
+
+# OS-specifikke filer
+.DS_Store
+Thumbs.db

@@ -77,6 +77,10 @@ By pairing a `21x` rail-to-rail analog front-end, fast diode-capacitor peak capt
 Et komplet open-source måleinstrument til hurtig og pålidelig **in-circuit** fejlfinding af elektrolytkondensatorer, 
 baseret paa en **Arduino Uno R3 (ATmega328P @ 16 MHz)** og et **100 % hulmonteret (THT / DIL) Arduino Uno Shield**.
 
+---
+# Arduino Uno / AVR Puls-ESR Meter (Bob Parker Klon - Revision 3.0)
+# Design and Analysis of a Deterministic 3.50 us Time-Domain Pulse-ESR Meter on ATmega328P (SPEC-ESR-AVR-001, Rev. 3.0)
+
 Instrumentet måler kondensatorens aekvivalente seriemodstand (**ESR**) ved hjaelp af præcise **3,50 us stræmpulser (~50 mA)** 
 genereret via inline AVR assembler (`56 x NOP`), kombineret med aktiv MOSFET-afladning, rail-to-rail analog forstørkning, peak-detektor, 
 3-trins digital signalbehandling (DSP), 0,96" I2C OLED-display, akustisk feedback og permanent EEPROM-kalibrering.

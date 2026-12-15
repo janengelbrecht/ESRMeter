@@ -483,7 +483,7 @@ For at undgaa jordsløjfer gennem PC'ens stroemforsyning ved maaling paa nettils
 2. **Nulpunkts-kalibrering (Zero):** Kortslut maaleproberne helt taet, og giv et **kort tryk (`< 2,5 s`)** paa `SW1`. Displayet viser `NULSTIL...`, opdaterer `Z:`-vaerdien (typisk 150-250 ADC-trin) og viser derefter `0.00 R`.
 3. **Skalerings-kalibrering (EEPROM):** Hold `SW1` inde i **ca. 3 sekunder**, til skærmen skriver `SLIP KNAPPEN FOR KALIBRERING...`, og slip knappen. Tilslut en kendt **4,70 Ohm (+/- 1 %) metalfilm-modstand** mellem proberne (brug *ikke* traadviklede effektmodstande pga. selvinduktion), og giv et kort tryk paa `SW1` for at gemme skaleringsfaktoren permanent i EEPROM.
 
-## 8.3 Forbedringer
+### 8.3 Forbedringer
 I filen hardware tuning.txt er det nævnt hvorledes man med simple udskiftninger af komponenter kan forbedre ESR meterets funktion væsentligt.
 
 ---

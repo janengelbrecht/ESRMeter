@@ -1,0 +1,326 @@
+================================================================================
+HARDWARETUNING AF PULS-ESR-METER: TO ENKLE UDSKIFTNINGER UDEN NY FIRMWARE
+================================================================================
+
+Et klassisk tidsdomaene-ESR-meter sender en ultrakort stroempuls gennem
+kondensatoren og maaler spidsspaendingen over dens indre seriemodstand. I den
+aktuelle konstruktion (SPEC-ESR-AVR-001) varer stroempulsen praecist 3,50 us
+ved ca. 50 mA, hvorefter signalet forstaerkes 21 gange og fastholdes i en
+analog peak-detektor, foer ATmega328P's 10-bit ADC digitaliserer maalingen.
+
+Da firmwaren er laast, kan vi hverken aendre pulstid, forstaerkning i software
+eller maaleomraade i koden. Til gengaeld kan vi fjerne den stoerste analoge
+flaskehals ved at udskifte blot to komponenter 1:1 i de eksisterende huller:
+
+  1. U1 (MCP6002-I/P) -> TS922IN (eller TLV272IP) i DIL-8-soklen
+  2. D3 (1N4148)      -> BAT85 Schottky-diode i samme aksiale raster
+
+--------------------------------------------------------------------------------
+1. FORUDSAETNINGER FOR BEREGNINGEN
+--------------------------------------------------------------------------------
+
+Foelgende kredsloebsparametre ligger fast i hardware og firmware:
+
+  * Pulsstroem og varighed : I_puls = 50 mA, t_puls = 3,50 us
+  * Spaendingsforstaerkning: Av = 1 + (20 kOhm / 1 kOhm) = 21,0
+  * Peak-kondensator (C1)  : 10 nF (keramisk C0G/NP0)
+  * ADC-oploesning (A0)    : 1 LSB = 5,00 V / 1023 = 4,89 mV
+  * Nulpunktsbidrag        : R_PTC + R_prober ~ 1,8 Ohm -> V_out,0 ~ 1,89 V
+
+--------------------------------------------------------------------------------
+2. SLEW-RATE OG LADESTROEM: MCP6002 VS. TS922IN
+--------------------------------------------------------------------------------
+
+Inden for blot 3,50 us skal operationsforstaerkeren U1A svinge op til
+spidsspaendingen og samtidig levere ladestroemmen I_C = C1 * (dV / dt) til
+peak-kondensatoren C1 paa 10 nF:
+
+  Parameter                 MCP6002-I/P (foer)     TS922IN (efter)
+  ----------------------------------------------------------------------------
+  Slew-rate (SR)            0,6 V/us               1,3 V/us (2,17x hurtigere)
+  Maks. sving paa 3,50 us   2,10 V (~430 ADC)      4,55 V (~930 ADC)
+  Udgangsstroem (I_out)     ~20 mA                 ~80 mA (4x drivstroem)
+  Opladning af 10 nF        2,0 V/us               8,0 V/us (I_out / C1)
+  Baandbredde ved Av = 21   47,6 kHz               190,5 kHz
+  Tidskonstant (tau)        3,34 us                0,84 us
+
+En forstaerker med 1.-ordens tidskonstant tau = 1 / (2 * pi * f_3dB) naar
+andelen 1 - exp(-t_puls / tau) af slutvaerdien inden pulsen ophører:
+
+  * MCP6002 (tau = 3,34 us): 1 - exp(-3,50 / 3,34) = 65,0 % af spidsvaerdien
+  * TS922IN (tau = 0,84 us): 1 - exp(-3,50 / 0,84) = 98,4 % af spidsvaerdien
+
+Med MCP6002 naar udgangen altsaa hverken at svinge eller indsvinge faerdigt
+under den 3,50 us lange puls. TS922IN naer derimod naesten fuld slutvaerdi
+og begrænses slet ikke af den kapacitive last paa 10 nF.
+
+--------------------------------------------------------------------------------
+3. DIODETAB OG TEMPERATURDRIFT: 1N4148 VS. BAT85
+--------------------------------------------------------------------------------
+
+Naar C1 naermer sig sin spidsvaerdi i slutningen af pulsen, falder ladestroemmen
+ned omkring 1 mA. Her tabes diodens fremadspaending V_F mellem U1A og Node_SH:
+
+  Parameter                 1N4148 (foer)          BAT85 (efter)
+  ----------------------------------------------------------------------------
+  Fremadspaending (V_F)     ~0,60 V (-123 ADC)     ~0,24 V (-49 ADC)
+  Vundet dynamik paa A0     Reference              +0,36 V (+74 ADC-trin)
+  Temperaturdrift (dV_F/dT) -2,0 mV/C              -1,3 mV/C (-35 % drift)
+
+Ved en temperaturstigning paa 10 grader C og en skalering paa 0,040 Ohm/trin:
+
+  * Med 1N4148: 10 C * 2,0 mV/C = 20 mV -> 4,1 ADC-trin -> 0,16 Ohm drift
+  * Med BAT85 : 10 C * 1,3 mV/C = 13 mV -> 2,7 ADC-trin -> 0,11 Ohm drift
+
+Spaerrelaekstroemmen i BAT85 er ca. 0,1-0,5 uA ved 25 grader C. Da ADC-sample-
+og-hold sker ca. 20 us efter pulsen, falder spaendingen paa 10 nF kun med:
+
+  dV = (0,5 uA * 20 us) / 10 nF = 1,0 mV (under 0,2 LSB og helt negligerbart)
+
+--------------------------------------------------------------------------------
+4. SAMLET REGNEEKSEMPEL VED 0,00 OHM OG 4,70 OHM KALIBRERING
+--------------------------------------------------------------------------------
+
+Med I_puls = 50 mA, R_PTC+prober ~ 1,8 Ohm og Av = 21,0 faar vi:
+
+  1) Kortsluttede prober (ESR = 0,00 Ohm, V_out = 1,89 V):
+     * Foer (MCP6002 + 1N4148): 1,89 V - 0,60 V = 1,29 V -> zeroOffset ~ 264
+     * Efter (TS922IN + BAT85) : 1,89 V - 0,24 V = 1,65 V -> zeroOffset ~ 337
+
+  2) Kalibrering med 4,70 Ohm (teoretisk V_out = 6,83 V, klippes ved ~4,90 V):
+     * Foer : MCP6002 naar kun ~2,5 V paa 3,50 us -> ca. 390 ADC paa A0.
+              calNet = 390 - 264 = 126 trin -> ohmsPerStep ~ 0,037 Ohm/trin.
+     * Efter: TS922IN naar forsyningsloftet (~4,90 V) minus 0,24 V = 4,66 V,
+              svarende til ~953 ADC paa A0.
+
+  VIGTIG PRAKTISK BEMAERKNING OM 4,70 OHM KALIBRERINGEN:
+  Da firmwaren tolker rawAdc > 950 som aaben kreds (AABEN / OL), vil kombi-
+  nationen TS922IN + BAT85 ved Av = 21 maette ADC'en lige omkring 4,6-4,7 Ohm.
+  Oensker du fuld sikker margin op til 4,70 Ohm kalibreringsmodstanden uden at
+  aendre R5 (20 kOhm) eller firmwaren, giver TLV272IP + BAT85 et bedre
+  kompromis: TLV272IP har 2,4 V/us slew-rate, men ca. 35 mA udgangsstroem,
+  hvilket lander 4,70 Ohm sikkert omkring 720-780 ADC-trin (~0,011 Ohm/trin).
+
+--------------------------------------------------------------------------------
+5. KONKRETE FORDELE FOR STABILITET OG PRAECISION I ESR-MAALINGER
+--------------------------------------------------------------------------------
+
+De to komponentudskiftninger forbedrer instrumentets maaleegenskaber paa fire
+afgoerende punkter:
+
+  1. Hoejere oploesning i det kritiske lav-ESR-omraade (0,01 - 2,00 Ohm):
+     Antallet af brugbare ADC-trin pr. Ohm stiger fra ca. 27 trin/Ohm til
+     mellem 90 og 130 trin/Ohm (3 til 4 gange finere kvantisering). Det goer
+     det markant lettere at skelne en sund lav-ESR-elektrolyt (0,03 Ohm) fra
+     en begyndende defekt kondensator (0,15 - 0,30 Ohm).
+
+  2. Bedre linearitet ved helt smaa modstandsvaerdier:
+     Ved at erstatte 1N4148 med BAT85 saenkes diodeknaekket med 0,36 V. Små
+     ESR-bidrag bliver ikke laengere komprimeret i diodens ulineaere
+     startomraade, saa 1-punkts-kalibreringen ved 4,70 Ohm passer langt bedre
+     ned mod 0,00 Ohm.
+
+  3. Mindre termisk nulpunktsdrift under drift:
+     BAT85 har ca. 35 % lavere temperaturkoefficient end 1N4148, og den
+     hoejere ADC-foelsomhed pr. Ohm betyder, at hver millivolt termisk drift
+     udgoer en vaesentligt mindre fejl i udlæste Ohm.
+
+  4. Fuldt indsvinget pulssignal uden slew-rate-forvraengning:
+     Hvor MCP6002 kun naar ca. 65 % af slutvaerdien paa 3,50 us og bremser
+     op ved stoerre udsving, foelger en hurtig rail-to-rail op-amp pulsen til
+     bunds. Det reducerer foelsomheden over for smaa variationer i pulstid og
+     forsyningsspaending og giver mere repeterbare maalinger fra gang til gang.
+================================================================================
+
+================================================================================
+VIDEREGAAENDE HARDWARETUNING: OEBRIGE 1:1-KOMPONENTUDSKIFTNINGER UDEN NY KODE
+================================================================================
+
+Ud over operationsforstaerkeren (U1) og peak-dioden (D3) indeholder kredsloebet
+(SPEC-ESR-AVR-001) en raekke passive og aktive komponenter, som kan udskiftes
+1:1 i de eksisterende huller uden aendringer i printbaner eller firmware.
+
+Nedenfor gennemgaas de fem oevrige udskiftninger, der giver maalbare forbedringer
+i pulskvalitet, termisk stabilitet, oploesning og stojsvag ADC-reference.
+
+--------------------------------------------------------------------------------
+1. TILBAGELOEBSDIODE D4: 1N4007 -> UF4007 (ULTRA-FAST ENSRETTERDIODE)
+--------------------------------------------------------------------------------
+
+D4 sidder direkte i serie med maale-stroempulsen mellem R3 (82 Ohm) og
+Node_Beskyttelse og skal spaerre for tilbageloeb fra opladede kondensatorer.
+
+  Parameter                 1N4007 (foer)          UF4007 (efter)
+  ----------------------------------------------------------------------------
+  Spaerre-resttid (t_rr)    ~2000 ns (2,0 us)      <= 75 ns (ca. 27x hurtigere)
+  Junction-kapacitans (Cj)  ~15 pF                 ~10 pF
+  Spaerrespaending / stroem 1000 V / 1,0 A         1000 V / 1,0 A (DO-41)
+
+  Beregnet effekt i kredsloebet:
+  En standard 1N4007 er en langsom lavfrekvent netensretter. Ved afslutningen
+  af den 3,50 us lange puls tager det op til 1-2 us, foer ladningsbaererne i
+  1N4007 er roemmet ud. I det tidsrum kan der loebe en kort modrettet spids,
+  mens Q1 slukker. UF4007 har samme 1000 V spaerrespaending og DO-41 hus, men
+  lukker naesten oejeblikkeligt (<= 75 ns) og giver en skarpere bagkant paa
+  stroempulsen.
+
+--------------------------------------------------------------------------------
+2. HIGH-SIDE PULS-TRANSISTOR Q1: BC557B -> BC327-40 (SAMME C-B-E PINOUT)
+--------------------------------------------------------------------------------
+
+Q1 switch'er pulsstroemmen paa ca. 50 mA fra +5 V-skinnen ned gennem R3 (82 Ohm)
+og D4. I TO-92 hus har BC327-40 noejagtig samme pinout (1=C, 2=B, 3=E).
+
+  Parameter                 BC557B (foer)          BC327-40 (efter)
+  ----------------------------------------------------------------------------
+  Maks. kollektorstroem     100 mA                 800 mA
+  Stroemforstaerkning (hFE) 200 - 450              250 - 600 (ved 50 mA)
+  Maetningsspaending VCEsat ~0,20 - 0,30 V         ~0,06 - 0,10 V
+
+  Beregnet effekt paa pulsstroemmen I_puls = (5,0 V - VCEsat - V_D4) / 82 Ohm:
+  * Foer (BC557B)  : (5,00 - 0,25 - 0,72) / 82 = 4,03 V / 82 = 49,1 mA
+  * Efter (BC327-40): (5,00 - 0,08 - 0,72) / 82 = 4,20 V / 82 = 51,2 mA (+4,3 %)
+
+  Ud over ca. 4 % hoejere pulsstroem arbejder BC327-40 langt dybere i maetning
+  ved 50 mA (basisstroemmen er ca. 4,3 mA via R2 = 1 kOhm). Det giver baade
+  hurtigere til-/frakobling og lavere temperaturdrift i pulsstroemmen.
+
+--------------------------------------------------------------------------------
+3. SAMPLE & HOLD-KONDENSATOR C1: 10 NF -> 3,3 NF (ELLER 4,7 NF) C0G/NP0
+--------------------------------------------------------------------------------
+
+C1 opsamler og fastholder spidsspaendingen fra D3 under de 3,50 us, hvorefter
+ATmega328P laeser A0 og aflader C1 gennem R6 (1 kOhm) til D3.
+
+  Parameter                 C1 = 10 nF (foer)      C1 = 3,3 nF C0G (efter)
+  ----------------------------------------------------------------------------
+  Ladetidskonstant (v. 25R) 250 ns                 82,5 ns (3x hurtigere)
+  Ladning for 1 V spring    Q = 10 nC              Q = 3,3 nC (3x mindre last)
+  Afladning gennem R6 (1k)  tau = 10 us            tau = 3,3 us
+  Restladning efter 1000 us ~0 % (100 * tau)       ~0 % (300 * tau)
+
+  Beregnet effekt i kredsloebet:
+  Med 3,3 nF C0G/NP0 (temperaturkoefficient 0 +/- 30 ppm/C) skal U1A kun flytte
+  en tredjedel af ladningen under den 3,50 us lange puls. Samtidig er 3,3 nF
+  fortsat rigeligt stort til, at laekstroemmen i A0 (~1 uA maks.) og BAT85
+  (~0,5 uA) kun saenker spaendingen med ca. 3 mV (< 1 LSB) foer ADC-aflaesning.
+  Vigtigt: Brug udelukkende C0G/NP0 eller polypropylen-film -- aldrig X7R/Z5U,
+  da keramiske X7R-typer har dielektrisk absorption ("hukommelse") efter hoeye
+  spidser.
+
+--------------------------------------------------------------------------------
+4. FORSTAERKNINGSMODSTAND R5: 20 KOHM -> 33 KOHM (ELLER 39 KOHM) 1 % METALFILM
+--------------------------------------------------------------------------------
+
+R5 bestemmer op-ampens spændingsforstaerkning Av = 1 + (R5 / R4), hvor R4 er
+1,00 kOhm. Da 4,70 Ohm-kalibreringen beregner ohmsPerStep = 4,70 / calNet,
+tilpasser firmwaren sig automatisk uden kodeaendring.
+
+  Valg af R5                Forstaerkning (Av)     Typisk oploesning (v. BAT85)
+  ----------------------------------------------------------------------------
+  20,0 kOhm (standard)      21,0x                  ~0,011 - 0,037 Ohm/trin
+  33,0 kOhm (anbefalet)     34,0x (+62 % gain)     ~0,007 - 0,012 Ohm/trin
+  39,0 kOhm (maks. opl.)    40,0x (+90 % gain)     ~0,006 - 0,010 Ohm/trin
+
+  Forudsaetning og kontrol graense:
+  Det fulde ADC-udslag ved 4,70 Ohm kalibreringsmodstanden skal forblive under
+  950 ADC-trin (OPEN_CIRCUIT_ADC). Med RXEF005/RXEF010 (~1,5-1,8 Ohm kold
+  modstand) og TLV272IP + BAT85 ligger R5 = 33 kOhm typisk omkring 800-880
+  ADC-trin ved 4,70 Ohm, hvilket giver maksimalt udnyttet ADC-omraade til
+  maalinger under 5 Ohm. (Ved TRF600-150 med 6-10 Ohm kold modstand boer R5
+  forblive paa 20 kOhm, saa nulpunktet ikke optager for meget af skalaen).
+
+--------------------------------------------------------------------------------
+5. PTC-SIKRING F1: TRF600-150 (6-10 OHM) -> RXEF005 / RXEF010 (1-2 OHM)
+--------------------------------------------------------------------------------
+
+F1 ligger i serie med testsloejfen mellem Node_Beskyttelse og Probe (+). Dens
+kolde modstand indgaar direkte i zeroOffset.
+
+  Parameter                 TRF600-150 (400V)      RXEF010 (60V / 100 mA)
+  ----------------------------------------------------------------------------
+  Kold modstand (R_min)     6,0 - 10,0 Ohm         1,0 - 1,6 Ohm
+  Spaendingsfald v. 50 mA   300 - 500 mV           50 - 80 mV
+  Optaget ADC-offset (21x)  ~600 - 950 trin        ~160 - 280 trin
+
+  Beregnet effekt:
+  Hvis du primaert tester kondensatorer i lavspaendingskredsloeb (under 60 V)
+  og ikke opladede 400 V netkondensatorer, frigiver skiftet fra TRF600-150
+  til RXEF010 op til 500-600 ADC-trin i dynamik. Samtidig falder den termiske
+  drift fra PTC'en med en faktor 4-5, fordi grundmodstanden er tilsvarende
+  lavere.
+
+--------------------------------------------------------------------------------
+6. KONKRETE FORDELE FOR STABILITET OG PRAECISION VED DEN SAMLEDE PAKKE
+--------------------------------------------------------------------------------
+
+Kombineres disse komponentvalg med opgraderingen af U1 og D3, opnaas fire
+tydelige forbedringer i den praktiske brug:
+
+  1. Vaagent og repeterbart nulpunkt over tid:
+     Lavere kold modstand i PTC-sikringen kombineret med C0G-kondensator paa C1
+     og lavere VCE(sat) i BC327-40 reducerer temperaturfoelsomheden i hele
+     maalesloejfen, saa ZERO-vaerdien (Z:) driver langt mindre under brug.
+
+  2. Markant bedre oploesning paa gode lav-ESR-kondensatorer:
+     Med højere forstaerkning (R5 = 33 kOhm) og hurtigere opladning af C1
+     (3,3 nF C0G) udnyttes storstedelen af ATmega328P's 10-bit ADC-omraade til
+     selve kondensatorens ESR i stedet for at spilde bit-oploesning paa
+     sikring og diodetab.
+
+  3. Renere pulsform og mindre "hukommelse" efter store modstande:
+     UF4007 fjerner tilbageloebsspidsen ved pulsens bagkant, og C0G/NP0-
+     dielektrikummet i C1 eliminerer dielektrisk absorption, saa udlæsningen
+     falder oejeblikkeligt tilbage til 0,00 Ohm efter maaling paa en defekt
+     kondensator med hoej ESR.
+
+  4. Bevaret 100 % kompatibilitet med eksisterende firmware og kalibrering:
+     Alle ændringer haandteres automatisk af den indbyggede 2-trins bruger-
+     kalibrering (kort tryk paa SW1 for ZERO, langt tryk paa SW1 med 4,70 Ohm
+     referencemodstand for EEPROM-skalering).
+================================================================================
+Ved forkert ESR visning efter kalibrering med 4.7 Ohms 1% modstand:
+================================================================================
+Det vigtigste at skifte (prioriteret rækkefølge)Skift U1 (MCP6002-I/P) til 
+TLV272IP (eller TS922IN) i DIL-8-soklen   Hvorfor dette er #1: MCP6002 når 
+kun ca. 2,1 V på 3,50 µs pga. lav slew-rate (0,6 V/µs) og lav udgangsstrøm 
+(~20 mA) ind i C1 = 10 nF. Dermed flader kurven ud længe før 4,70 Ω, så 
+hældningen (ohmsPerStep) beregnes alt for stejlt. 
+
+TLV272IP (2,4 V/µs) eller TS922IN (1,3 V/µs, 80 mA) følger signalet lineært 
+helt op til kalibreringspunktet.Skift C1 (10 nF) til 2,2 nF eller 3,3 nF C0G/NP0 
+(hvis U1 alene ikke rækker)   
+
+Hvorfor: Kravspecifikationen (HW-AFE-005) nævner direkte dette fænomen: 
+hvis calNet ved 4,70 Ω er komprimeret pga. den korte 3,50 µs ladetid, bør C1 
+reduceres til 2,2–4,7 nF. 
+Med 3–4× mindre kapacitans når op-ampen nemt op på den sande spidsværdi ved 
+4,70 Ω, så skaleringen igen passer ned ved 0,10 Ω.
+
+Skift D3 (1N4148) til BAT85 Schottky-diode   
+
+Hvorfor: Fjerner det ulineære 0,6 V diodeknæk i bunden af skalaen, så sammenhængen 
+mellem 0,00 Ω, 0,10 Ω og 4,70 Ω bliver en ret linje.
+
+Sådan verificerer du fejlen på 2 minutter før du bestiller dele1.
+
+Aflæs Netto-ADC i kalibreringsmenuen:Hold SW1 nede i mindst 2,5 sekunder til 
+kalibreringsmenuen åbner, og sæt 4,70 Ω modstanden på proberne. 
+Aflæs tallet ud for Netto ADC: på OLED-skærmen.
+
+Verification: Hvis Netto ADC ligger lavt (f.eks. under 100–130 trin) og næsten ikke 
+stiger, hvis du sætter en 10 Ω modstand på i stedet for 4,70 Ω, er det bevist, 
+at MCP6002 + 10 nF klipper/bremser signalet ved 4,70 Ω.2.Kontrollér at 0,10 Ω 
+reference-modstanden ikke er trådviklet:
+
+Læs databladet eller kig på kroppen af din 0,10 Ω modstand. 
+Trådviklede modstande har en parasitisk induktans $L$ på typisk 0,2–1,0 µH, 
+som ved en hurtig 3,50 µs strømflanke giver et ekstra induktivt spændingsfald 
+V_L = L * (dI / dt)
+Verification: Modstanden skal være metalfilm eller metaloxid (ikke trådviklet), 
+og proberne skal bide fast på samme sted på benene som ved ZERO-nulstillingen.
+
+3.Udskift U1 (og evt. C1) og re-kalibrér:Sæt TLV272IP i U1-soklen, 
+kortslut proberne og tryk kort på SW1 (ZERO), og gem derefter en ny 4,70 Ω 
+kalibrering via langt tryk på SW1.
+Verification: Udlæsningen på 0,10 Ω referencemodstanden falder nu til 0,09–0,11 Ω.

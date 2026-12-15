@@ -484,6 +484,8 @@ For at undgaa jordsløjfer gennem PC'ens stroemforsyning ved maaling paa nettils
 3. **Skalerings-kalibrering (EEPROM):** Hold `SW1` inde i **ca. 3 sekunder**, til skærmen skriver `SLIP KNAPPEN FOR KALIBRERING...`, og slip knappen. Tilslut en kendt **4,70 Ohm (+/- 1 %) metalfilm-modstand** mellem proberne (brug *ikke* traadviklede effektmodstande pga. selvinduktion), og giv et kort tryk paa `SW1` for at gemme skaleringsfaktoren permanent i EEPROM.
 
 ---
+## 9. Forbedringer
+I filen hardware tuning.txt er det nævnt hvorledes man med simple udskiftninger af komponenter kan forbedre ESR meterets funktion væsentligt.
 
 ## 9. Licens
 

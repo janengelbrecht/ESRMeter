@@ -279,6 +279,111 @@ tydelige forbedringer i den praktiske brug:
      kalibrering (kort tryk paa SW1 for ZERO, langt tryk paa SW1 med 4,70 Ohm
      referencemodstand for EEPROM-skalering).
 ================================================================================
+Valg af Sample & Hold-kondensator (C1): 10 nF vs. 3,3 nF / 4,7 nF
+================================================================================
+I kredsløbet fungerer kondensatoren C1 som analog spidsværdihukommelse
+(Sample & Hold), der fastholder den forstærkede pulsspænding fra
+operationsforstærkeren U1A (MCP6002) gennem dioden D3 (1N4148), indtil
+Arduinoens analog-til-digital-konverter (A0) når at aflæse værdien
+
+Virkningsmekanismen: Samspillet mellem op-ampens båndbredde, dioden D3 og C1
+
+Når strømpulsen på 3,50 mikrosekunder rammer måleobjektet (DUT), skal tre
+led arbejde sammen i serie for at omdanne det lille spændingsfald til en
+stabil jævnspænding på Arduinoens analogindgang A0: operationsforstærkeren
+U1A (MCP6002), ensretterdioden D3 (1N4148) og holdkondensatoren C1. Da
+pulsen er meget kort, bestemmer disse tre komponenters dynamiske
+egenskaber præcist, hvor højt signalet når op.
+
+1. Begrænset båndbredde og stigetid i U1A (MCP6002):
+- MCP6002 har en båndbredde på 1 MHz ved forstærkning 1. Når den kobles
+  til en spændingsforstærkning på 21 gange via modstandene R4 og R5,
+  falder dens reelle båndbredde til omkring 48 kHz.
+- En båndbredde på 48 kHz giver en naturlig stigetid på cirka 7
+  mikrosekunder. Fordi målepulsen afbrydes allerede efter 3,50
+  mikrosekunder, når op-ampens udgang kun omkring 60 til 65 procent af
+  sin teoretiske slutspænding, før pulsen slutter.
+- Jo højere ESR-værdi der måles på, desto stejlere skal udgangen stige,
+  hvilket også bringer op-ampens maksimale ændringshastighed (slew rate
+  på cirka 0,6 volt pr. mikrosekund) i spil ved større udsving.
+
+2. Spændingsfald og dynamisk modstand i dioden D3 (1N4148):
+- Før dioden D3 begynder at lede strøm over til kondensatoren C1, skal
+  op-ampens udgang først overvinde diodens tærskelspænding på cirka
+  0,6 til 0,7 volt.
+- Det betyder, at den første del af op-ampens langsomme stigning går med
+  at åbne dioden. Den effektive tid, hvor der rent faktisk løber
+  ladestrøm ind i C1, skrumper derfor ind til de sidste 1,5 til 2,5
+  mikrosekunder af pulsen.
+- Efterhånden som spændingen over C1 nærmer sig op-ampens øjeblikkelige
+  udgangsspænding, falder spændingsforskellen over D3. Dermed stiger
+  diodens indre modstand markant, og ladestrømmen flader ud.
+
+3. Opladning og fastholdelse i kondensatoren C1:
+- Under den korte tid, hvor D3 leder, skal op-ampen levere strøm gennem
+  sin indre udgangsmodstand (typisk 40 til 100 ohm) og gennem D3 for at
+  fylde C1 op.
+- Hvis C1 er på 10 nF, udgør modstand og kapacitans en bremse, så C1
+  halter bagefter op-ampens udgang og ikke når op på pulsens spids.
+  Reduceres C1 til 3,3 nF eller 4,7 nF, halveres eller tredobles denne
+  opladningstid, så spændingen på C1 følger op-ampens udgang langt tættere.
+- I samme øjeblik strømpulsen slutter efter 3,50 mikrosekunder, falder
+  op-ampens udgang tilbage mod 0 volt. Dioden D3 spærrer øjeblikkeligt
+  (inden for få nanosekunder), og C1 fastholder den opnåede spidsværdi
+  på ben A0, indtil Arduinoen har målt den og aflader C1 via R6 og D3.
+
+Fordi selve målepulsen kun varer 3,50 mikrosekunder, og fordi MCP6002
+ved en forstærkning på 21 gange har en begrænset båndbredde og
+udgangsstrøm, har størrelsen af C1 direkte betydning for, hvor højt
+kondensatoren når at lade op under den korte puls.
+
+Måleforskelle mellem de to værdier:
+
+1. Ved C1 = 10 nF (standardværdi i diagrammet):
+- Opladningstid: Den relativt store kapacitans gør, at kondensatoren
+  kun når at lade delvist op i løbet af de 3,50 mikrosekunder, som
+  pulsen varer.
+- Udgangsspænding og ADC-udstyring: Spændingen på ben A0 bliver
+  lavere, hvilket giver færre netto ADC-trin mellem en kortsluttet
+  indgang (0,00 ohm) og kalibreringsmodstanden på 4,70 ohm.
+- Opløsning og støj: Færre ADC-trin pr. ohm betyder en lidt grovere
+  opløsning (større skridt mellem hver måleværdi), men til gengæld er
+  en 10 nF kondensator meget ufølsom over for krybestrømme og digital
+  støj i de ca. 100 mikrosekunder, ADC-aflæsningen tager.
+- Praktisk konsekvens: Virker fint, hvis den konkrete MCP6002 og 1N4148
+  giver mindst 50 til 80 netto ADC-trin ved kalibrering med 4,70 ohm.
+  Ligger tallet under 50, bliver udlæsningen mere grovkornet ved lave
+  ESR-værdier.
+
+2. Ved C1 = 3,3 nF eller 4,7 nF (anbefalet alternativ ved lavt signal):
+- Opladningstid: Da kapacitansen er halveret eller reduceret til en
+  tredjedel, lader kondensatoren to til tre gange hurtigere op gennem
+  D3 og når derfor væsentligt tættere på pulsens faktiske spidsspænding
+  inden for de 3,50 mikrosekunder.
+- Udgangsspænding og ADC-udstyring: Spændingen på ben A0 bliver
+  markant højere ved både nulpunkt (kortsluttede prober) og ved en
+  given ESR-værdi. Det giver et større spænd i netto ADC-trin ved 4,70
+  ohm (typisk 100 til 180 netto trin i stedet for under 50).
+- Opløsning og holdetid: Flere ADC-trin pr. ohm giver en finere
+  måleopløsning og højere præcision på kondensatorer med lav ESR
+  (under 0,5 ohm). Samtidig er 3,3 nF til 4,7 nF stadig rigeligt stort
+  til, at spændingsfaldet under den 100 mikrosekunder lange
+  ADC-konvertering er under 1 millivolt og dermed helt uden praktisk
+  betydning.
+- Nulstilling: Afladningen gennem R6 (1 kOhm) til ben D3 går endnu
+  hurtigere (under 25 mikrosekunder mod ca. 50 mikrosekunder ved 10 nF),
+  så kondensatoren er garanteret helt tømt før næste målepuls.
+
+Konklusion og anbefaling til opbygning:
+Da printlayoutet (5,0 mm raster, C0G/NP0 keramisk kondensator) er
+identisk for alle værdierne, kan man starte med 4,7 nF (eller 10 nF) og
+aflæse værdien for Netto ADC i kalibreringsmenuen med en 4,70 ohm
+modstand tilsluttet. Ligger Netto ADC komfortabelt over 80 trin, har
+instrumentet fuld opløsning. Hvis Netto ADC derimod er under 50 trin
+med 10 nF, udskiftes C1 til 4,7 nF eller 3,3 nF, hvorefter der udføres
+en ny nulpunkts- og 4,70 ohm kalibrering.
+
+================================================================================
 Ved forkert ESR visning efter kalibrering med 4.7 Ohms 1% modstand:
 ================================================================================
 Det vigtigste at skifte (prioriteret rækkefølge)Skift U1 (MCP6002-I/P) til 

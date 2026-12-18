@@ -429,3 +429,64 @@ og proberne skal bide fast på samme sted på benene som ved ZERO-nulstillingen.
 kortslut proberne og tryk kort på SW1 (ZERO), og gem derefter en ny 4,70 Ω 
 kalibrering via langt tryk på SW1.
 Verification: Udlæsningen på 0,10 Ω referencemodstanden falder nu til 0,09–0,11 Ω.
+
++======================================================================================+
+|  Status: Solid topologi & kode, men mangler synkronisering med hardware tuning.txt   |
++======================================================================================+
+
+  [1. KRITISKE FUND FØR PCB-BESTILLING]
+  * C_dec1 (100 nF afkobling):
+    - Placeret ca. 3,5 mm fra U1 ben 8 (+5V), men ben 4 (GND) sidder i modsatte ende.
+    - Returvejen løbes via GND-zonen på F.Cu - hold øje med kortest mulig returvej.
+  * Hardware tuning er IKKE opdateret i KiCad-filerne (.sch / .pcb / .net):
+    - KiCad bruger stadig de gamle værdier før hardware tuning.txt.
+  * F1 (PTC) og footprint:
+    - KiCad har 0ZRE0005FF (50 mA / RXEF005-størrelse), men D1/D2 er 1N5408 (400 V).
+    - Ved brug af 400 V TRF600-150 PTC passer 0ZRE0005FF-footprintet ikke nødvendigvis.
+
+  [2. DESIGNREGLER (.kicad_dru) - GODKENDT]
+  * 400 V krybeafstand : Min. 3,0 mm clearance på HV_Probe_400V (2,4 mm på J_DUT1).
+  * Overspændingsvej   : Solid GND-zone (ingen thermal spokes) på J_DUT1, D1 og D2.
+  * Krydstale          : Min. 2,0 mm fra D2/D6 til op-amp indgange og Node_SH.
+
+  [3. FIRMWARE (pulse_esr_meter.ino) - SOLID]
+  * Timing & DSP       : Direkte PORTD/DDRD, 56x NOP (3,50 us), Trimmed Mean + EMA.
+  * U1B (ubrugt)       : Korrekt koblet som spændingsfølger (ben 6->7, ben 5->GND).
+  * ADVARSEL (ADC>950) : TS922IN + BAT85 mætter ved ~953 trin v. 4,70 R -> udløser OL!
+                         Vælg TLV272IP i stedet for at beholde firmwaren uændret.
+
++--------------------------------------------------------------------------------------+
+|  HANDLINGSLISTE FOR 100 % SYNKRONISERING (KICAD VS. HARDWARE TUNING)                 |
++------------+------------------------+--------------------------+---------------------+
+| KOMPONENT  | I KICAD NU             | ANBEFALING (TUNING)      | HANDLING / NOTE     |
++------------+------------------------+--------------------------+---------------------+
+| U1         | MCP6002-I/P            | TLV272IP                 | Ret værdi (DIP-8)   |
+| D3         | 1N4148                 | BAT85 (Schottky)         | Ret værdi (DO-35)   |
+| D4         | 1N4007                 | UF4007 (t_rr <= 75 ns)   | Ret værdi (DO-41)   |
+| Q1         | BC557B                 | BC327-40 (lav VCEsat)    | Ret værdi (TO-92)   |
+| C1         | 10nF C0G               | 3,3 nF el. 4,7 nF C0G    | Ret værdi (RM 5 mm) |
+| R5         | 20k 1%                 | 33k 1% (kun v. RXEF010)  | Behold 20k v. TRF600|
+| F1 (PTC)   | PTC 50mA (0ZRE0005FF)  | RXEF010 / TRF600-150     | Tjek footprint!     |
++======================================================================================+
+
++----------------------------------------------------------------------+
+|  ENDELIGT KOMPONENTVALG (OPGRADERET + R5 = 20k)                      |
++----------------+-------------------+---------------------------------+
+| KOMPONENT      | VALG              | NOTE                            |
++----------------+-------------------+---------------------------------+
+| U1             | TLV272IP          | DIP-8 (samme sokkel)            |
+| D3             | BAT85             | DO-35 (Schottky, lav Vf/drift)  |
+| D4             | UF4007            | DO-41 (t_rr <= 75 ns)           |
+| Q1             | BC327-40          | TO-92 C-B-E (lav VCEsat)        |
+| C1             | 4,7 nF C0G/NP0    | RM 5,0 mm (hurtig ladning)      |
+| R5             | 20,0 kOhm 1 %     | Av = 21,0 (som i KiCad)         |
+| F1 (PTC)       | TRF600-150        | 400 V / 150 mA (tjek footprint) |
++----------------+-------------------+---------------------------------+
+
+Et par hurtige praktiske ting at tjekke ved første opstart med **TRF600-150** + **R5 = 20k**:
+* **Nulpunkt (Z:) og 4,70 Ω margin:** Hvis din konkrete TRF600-150 ligger i den høje ende 
+(6–10 Ω), kan `zeroOffset` + 4,70 Ω komme tæt på 5 V-loftet (og dermed `OPEN_CIRCUIT_ADC = 950`). 
+Mål `Netto ADC` i kalibreringsmenuen med 4,70 Ω på proberne – ligger den stabilt under 950 og 
+stiger, når du sætter en 10 Ω på, kører den fint[cite: 2, 3].
+* **Footprint på F1:** Kontrollér fysisk, at TRF600-150's benafstand passer i det nuværende 
+`Fuse_BelFuse_0ZRE0005FF`-footprint på PCB'et, før du bestiller print
